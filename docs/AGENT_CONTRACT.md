@@ -1,42 +1,261 @@
-# Hợp đồng giữa hai team và backend
+# Hợp đồng thuật toán và Backend
 
-## Trạng thái trò chơi
+## 1. Trạng thái trò chơi
 
-`GameState` là dataclass bất biến, `board` là tuple 9×9, 0: trống; 1: X; 2: O. Tọa độ `(row, col)` bắt đầu từ 0. X đi trước, `state.to_move` là bên đang tới lượt. `winner=None` đang chơi, `0` hòa, `1/2` thắng. Kiểm tra `winner is not None` (không dùng truthiness vì 0 là hòa).
+GameState là dataclass bất biến.
 
-- `state.legal_moves()` trả các ô hợp lệ, rỗng nếu terminal.
-- `state.play(move)` trả trạng thái mới. Không sửa trạng thái gốc.
-- `has_five(board, row, col)` kiểm tra ≥5 qua ô vừa đi, không có luật chặn hai đầu.
+Board là tuple 9×9:
 
-Các team có thể sử dụng bộ biểu diễn nội bộ tối ưu riêng (ví dụ bitboard, play/undo), nhưng phải có adapter sang giao diện trên, kiểm thử tính tương đương luật và không thay đổi trạng thái đầu vào.
+- 0: ô trống.
+- 1: X.
+- 2: O.
 
-## API thuật toán
+Tọa độ (row, col) bắt đầu từ 0.
+
+X đi trước.
+
+state.to_move là người chơi đang đến lượt.
+
+Winner:
+
+- None: đang chơi.
+- 0: hòa.
+- 1 hoặc 2: người thắng.
+
+Kiểm tra winner is not None,
+không sử dụng truthiness vì 0 là hòa.
+
+- state.legal_moves() trả về các ô hợp lệ,
+  rỗng nếu terminal.
+- state.play(move) trả về trạng thái mới.
+- has_five(board, row, col) kiểm tra ít nhất
+  năm quân liên tiếp qua ô vừa đi.
+
+Không áp dụng luật chặn hai đầu.
+
+Các Agent có thể sử dụng biểu diễn nội bộ riêng
+nhưng phải bảo toàn luật và trạng thái đầu vào.
+
+## 2. Agent Interface
 
 ```python
-class MinimaxAgent:
-    def choose_move(self, state: GameState, config: AgentConfig) -> SearchResult:
+class Agent(Protocol):
+    def choose_move(
+        self,
+        state: GameState,
+        config: AgentConfig,
+    ) -> SearchResult:
         ...
 ```
 
-MCTSAgent có cùng signature. Giữ nguyên đường dẫn và tên class. Trả `SearchResult(move=(r,c), ...)`, có số liệu thực do thuật toán đếm; trường không áp dụng để None. Server tự đo elapsed_ms bằng perf_counter, không tính thời gian mạng. Không gọi HTTP từ thuật toán. Không phụ thuộc UI. Không giữ global mutable state. Nếu terminal, từ chối chọn nước (API đã chặn). Luôn trả nước hợp lệ khi nonterminal.
+Tất cả Agent sử dụng chung AgentConfig
+và SearchResult.
 
-### Team A
+Yêu cầu:
 
-- Cấu hình `depth`, `candidate_limit` (0 = không giới hạn), `pruning` (False = MiniMax thuần); nếu dùng radius/ordering bổ sung trường sau khi thống nhất.
-- `SearchResult.nodes`, `cutoffs`, `depth`, `value`. Quy ước đếm nút cần ghi trong báo cáo (kể cả việc có tính gốc hay không).
-- Giữ heuristic và ứng viên giống nhau khi chỉ đối chiếu Alpha-Beta bật/tắt; test thắng, chặn, hòa, terminal, bất biến đầu vào. Không để lọc ứng viên bỏ qua thắng ngay/chặn bắt buộc, trừ khi đang đối sánh baseline có ghi rõ.
+- Trả về nước đi hợp lệ khi non-terminal.
+- Từ chối chọn nước khi terminal.
+- Không sửa GameState đầu vào.
+- Không gọi HTTP từ thuật toán.
+- Không phụ thuộc UI.
+- Không giữ global mutable search state.
+- Chỉ số không áp dụng được trả về None.
 
-### Team B
+Server đo elapsed_ms bằng perf_counter,
+không bao gồm thời gian mạng.
 
-- Cấu hình `iterations`, `c`, `seed`; `rollout='random'` là baseline. Heuristic rollout là phần mở rộng, cần có test riêng trước khi bật.
-- `SearchResult.iterations` là số iteration thực hiện. `nodes` chỉ điền nếu đã có quy ước đếm rõ ràng; không nhầm với lượt thăm.
-- Bốn pha, UCT, chưa thăm, phần thưởng theo người vừa đi (hoặc quy ước nhất quán có tài liệu), chọn con theo visit count. Nếu truyền seed, tạo RNG cục bộ và dùng xuyên suốt một lần chọn nước; số liệu chạy cùng seed có thể tái lập (không cam kết thời gian giống nhau).
-- Test qua trạng thái không terminal với ngân sách 100/300/500, nút chưa thăm, thắng/hòa/thua, chọn theo N và tính hợp lệ.
+## 3. MiniMax
 
-## Tích hợp HTTP
+Các cấu hình:
 
-- `GET /api/agents` — danh sách thuật toán và cờ `ready`.
-- `POST /api/move` — JSON `{board, player, algorithm, config}`. `algorithm` là `random`, `minimax` hoặc `mcts`.
-- Trả JSON `{move, board, winner, to_move, metrics}`; metrics gồm elapsed_ms và tùy thuật toán nodes, cutoffs, iterations, depth, value.
-- Server kiểm tra kích thước, mã quân, số quân, người đến lượt, thắng/hòa và nước trả về. Không xác minh đầy đủ lịch sử của mọi bàn cờ do client tự gửi (không phải hệ thống thi đấu bảo mật).
-- Sau khi unit test của module đạt và PR được review, leader đổi `False` sang `True` trong registry; cập nhật test registry và API test tương ứng. Không đổi cờ khi agent còn stub.
+- depth.
+- candidate_limit.
+- pruning.
+
+Candidate limit bằng 0 nghĩa là không giới hạn.
+
+Pruning bằng False sử dụng MiniMax thuần.
+
+Metrics:
+
+- nodes.
+- cutoffs.
+- depth.
+- value.
+
+Nodes không tính root.
+
+Khi đối chiếu Alpha-Beta bật/tắt, giữ nguyên
+heuristic, thứ tự và tập ứng viên.
+
+## 4. MCTS
+
+Các cấu hình:
+
+- iterations.
+- c.
+- seed.
+- rollout.
+
+MCTS thực hiện:
+
+1. Selection.
+2. Expansion.
+3. Simulation.
+4. Backpropagation.
+
+Selection sử dụng UCT.
+
+Node chưa thăm có độ ưu tiên vô hạn.
+
+Phần thưởng được lưu theo góc nhìn
+người chơi vừa thực hiện nước đi:
+
+- Win: 1.0.
+- Draw: 0.5.
+- Loss: 0.0.
+
+Nước đi cuối cùng được chọn theo visit count.
+
+MCTS sử dụng RNG cục bộ cho từng lần tìm kiếm.
+
+Cùng seed và cấu hình cho phép tái lập
+quá trình tìm kiếm trong môi trường tương ứng.
+
+Không cam kết thời gian thực thi giống nhau.
+
+Metrics:
+
+- iterations: số vòng lặp thực hiện.
+- nodes: tổng số node được tạo, tính cả root.
+- value: phần thưởng trung bình của node được chọn.
+
+## 5. MCTS Modes
+
+Registry giữ nguyên ID mcts.
+
+MCTSDispatcher điều phối các biến thể:
+
+| rollout | Implementation |
+|---|---|
+| random | MCTSAgent, Random |
+| heuristic | MCTSAgent, Heuristic |
+| combined | CombinedMCTSAgent |
+
+Mode combined là bộ chọn chính sách tổng hợp,
+không chỉ đại diện cho một rollout policy.
+
+Dispatcher chuyển combined sang cấu hình
+heuristic nội bộ của CombinedMCTSAgent.
+
+Không thay đổi logic tìm kiếm của Agent gốc.
+
+Các class thực nghiệm:
+
+- TacticalMCTSAgent.
+- FastRolloutMCTSAgent.
+- CombinedMCTSAgent.
+
+Các class này cho phép phân tích riêng
+expansion và rollout trong CLI.
+
+API default:
+
+- rollout: random.
+- iterations: 300.
+- c: 1.4.
+
+Playground khuyến nghị:
+
+- rollout: combined.
+- iterations: 300.
+- c: 1.4.
+
+Preset experiments giữ random làm baseline.
+
+## 6. HTTP API
+
+GET /api/agents
+
+Trả về danh sách thuật toán và cờ ready.
+
+Các ID công khai:
+
+- random.
+- minimax.
+- mcts.
+
+POST /api/move
+
+Request:
+
+```json
+{
+    "board": [],
+    "player": 1,
+    "algorithm": "mcts",
+    "config": {
+        "iterations": 300,
+        "c": 1.4,
+        "rollout": "combined",
+        "seed": 42
+    }
+}
+```
+
+Board thực tế phải là ma trận 9×9 hợp lệ.
+Mảng rỗng ở trên chỉ minh họa cấu trúc request.
+
+Response:
+
+- move.
+- board.
+- winner.
+- to_move.
+- metrics.
+
+Server kiểm tra kích thước bàn cờ,
+mã quân, số quân, người đến lượt,
+trạng thái kết thúc và nước trả về.
+
+Server không xác minh đầy đủ lịch sử của
+mọi bàn cờ do client tự gửi.
+
+## 7. Experiment API
+
+POST /api/experiments
+
+GET /api/experiments/{job_id}
+
+GET /api/experiments/{job_id}/result
+
+POST /api/experiments/{job_id}/cancel
+
+Experiment runner quản lý random seed
+cho từng cặp và từng quyết định AI.
+
+Không truyền seed riêng trong competitor config.
+
+Custom experiments hỗ trợ cả ba chế độ MCTS.
+
+Các preset comparison, uct_c và iterations
+giữ nguyên thuật toán baseline.
+
+Tác vụ được chạy tuần tự.
+
+Trạng thái job được lưu trong RAM.
+
+Yêu cầu hủy được xử lý tại các điểm kiểm tra
+giữa các quyết định AI.
+
+## 8. Điều kiện tích hợp
+
+- Unit tests đạt.
+- Regression tests đạt.
+- Agent trả nước đi hợp lệ.
+- Metrics đúng quy ước.
+- Không thay đổi kết quả baseline ngoài chủ đích.
+- Dispatcher tương đương Agent gốc.
+- Frontend gửi đúng cấu hình.
+- CSV và JSON lưu đúng biến thể thuật toán.
+- Docker CI đạt.
