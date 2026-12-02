@@ -1,10 +1,11 @@
 from app.agents.base import Agent
 from app.agents.random_agent import RandomAgent
 from app.agents.minimax.agent import MinimaxAgent
-from app.agents.mcts.agent import MCTSAgent
+from app.agents.mcts.dispatcher import MCTSDispatcher
+
 
 AGENTS: dict[str, tuple[type[Agent], bool]] = {
     'random': (RandomAgent, True),
     'minimax': (MinimaxAgent, True),
-    'mcts': (MCTSAgent, True),
+    'mcts': (MCTSDispatcher, True),
 }

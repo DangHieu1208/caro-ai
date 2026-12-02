@@ -13,6 +13,12 @@ AlgorithmId = Literal[
     'mcts',
 ]
 
+MCTSMode = Literal[
+    'random',
+    'heuristic',
+    'combined',
+]
+
 ExperimentScenario = Literal[
     'custom',
     'comparison',
@@ -22,28 +28,37 @@ ExperimentScenario = Literal[
 
 
 class ConfigRequest(BaseModel):
-    depth: int = Field(2, ge=1, le=6)
+    depth: int = Field(
+        2,
+        ge=1,
+        le=6,
+    )
 
     candidate_limit: int = Field(
-        10, ge=0, le=81,
+        10,
+        ge=0,
+        le=81,
     )
 
     pruning: bool = True
 
     iterations: int = Field(
-        300, ge=1, le=10000,
+        300,
+        ge=1,
+        le=10000,
     )
 
     c: float = Field(
-        1.4, gt=0, le=10,
+        1.4,
+        gt=0,
+        le=10,
     )
 
     seed: int | None = None
 
-    rollout: Literal[
-        'random',
-        'heuristic',
-    ] = 'random'
+    # Public MCTS policy selector.
+    # Random remains the API default for compatibility.
+    rollout: MCTSMode = 'random'
 
 
 class ExperimentConfigRequest(ConfigRequest):
@@ -51,11 +66,8 @@ class ExperimentConfigRequest(ConfigRequest):
         extra='forbid',
     )
 
-    # Seeds are controlled by the experiment runner.
+    # Experiment runner controls all move seeds.
     seed: None = None
-
-    # Only the baseline rollout is currently supported.
-    rollout: Literal['random'] = 'random'
 
 
 class CompetitorRequest(BaseModel):
