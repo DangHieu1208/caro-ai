@@ -1,53 +1,231 @@
 # Caro AI Lab
 
-Bài tập lớn môn Trí tuệ nhân tạo — UET. Web app Caro 9×9, React + TypeScript + Vite + các component shadcn/ui (Tailwind CSS 3); backend Python + FastAPI.
+Bài tập lớn môn Trí tuệ nhân tạo —
+Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội (UET).
 
-## Trạng thái bản khởi đầu
+Caro AI Lab là ứng dụng chơi cờ Caro 9×9,
+hỗ trợ các thuật toán tìm kiếm đối kháng
+và thực nghiệm đánh giá hiệu năng AI.
 
-- Game Engine bất biến, luật ≥5 quân liên tiếp, Random Agent, API và giao diện chơi cờ đã có mã nguồn.
-- MiniMax và MCTS là hai module chưa triển khai. UI cho phép xem cấu hình, nhưng không chạy thuật toán chưa tích hợp; không dùng thuật toán giả mạo.
-- Backend đã có bộ kiểm thử. Frontend cần cài npm packages và build trên máy có kết nối Internet. Thư viện biểu đồ / framework thực nghiệm chưa được triển khai trong bản này.
+## 1. Chức năng
 
-## Chạy tại máy cá nhân
+### Playground
 
-Cần Python 3.11+ (khuyến nghị 3.13 nếu team thống nhất), Node.js 22 LTS, Git. Mở hai terminal ở thư mục gốc.
+- Người chơi đấu với AI.
+- AI đấu với AI.
+- Cấu hình thuật toán độc lập cho hai phía.
+- Tạm dừng, tiếp tục và chạy từng bước.
+- Theo dõi lịch sử nước đi.
+- Thống kê thời gian và chỉ số tìm kiếm.
+- Xuất nhật ký trận đấu dưới dạng CSV.
 
-Terminal 1 (PowerShell):
+### Experiments
 
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+- So sánh Random, MiniMax và MCTS.
+- Khảo sát hệ số khám phá UCT.
+- Khảo sát số iterations.
+- Thực nghiệm tùy chỉnh.
+- Theo dõi tiến độ và yêu cầu hủy tác vụ.
+- Biểu đồ kết quả và thời gian suy luận.
+- Xem chi tiết từng ván và từng quyết định AI.
+- Xuất JSON và CSV.
+
+### Algorithms
+
+- Random Agent.
+- MiniMax có hoặc không có Alpha-Beta Pruning.
+- Monte Carlo Tree Search với UCT.
+- MCTS Random và MCTS Heuristic.
+
+Phiên bản MCTS Heuristic cải tiến đồng thời
+chính sách mở rộng cây và mô phỏng.
+
+## 2. Luật chơi
+
+- Bàn cờ kích thước 9×9.
+- X luôn đi trước.
+- Hai người chơi luân phiên đánh vào ô trống.
+- Có ít nhất năm quân liên tiếp theo hàng ngang,
+  hàng dọc hoặc đường chéo là chiến thắng.
+- Không áp dụng luật cấm hoặc luật chặn hai đầu.
+- Bàn cờ đầy mà không có người thắng là hòa.
+
+## 3. Công nghệ
+
+Frontend:
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- shadcn/ui
+- Recharts
+- Vitest
+
+Backend:
+
+- Python 3.13
+- FastAPI
+- Uvicorn
+- Pytest
+
+Development:
+
+- Docker
+- Docker Compose
+- GitHub Actions
+
+## 4. Khởi chạy bằng Docker
+
+Yêu cầu:
+
+- Git.
+- Docker Desktop hoặc Docker Engine với Compose.
+- Docker sử dụng Linux containers.
+
+Không cần cài Python, Node.js hoặc npm trên host.
+
+Clone repository:
+
+```bash
+git clone https://github.com/DangHieu1208/caro-ai.git
+cd caro-ai
+git switch develop
 ```
 
-Terminal 2 (PowerShell):
+Khởi chạy:
 
-```powershell
-cd frontend
-npm install
-npm run build
-npm run dev
+```bash
+docker compose up --build -d
 ```
 
-Mở địa chỉ Vite in ra (mặc định http://localhost:5173). OpenAPI: http://127.0.0.1:8000/docs. Vite proxy `/api` tới port 8000. Commit `frontend/package-lock.json` sau lần `npm install` đầu tiên. Không commit `.venv`, `node_modules`.
+Truy cập:
 
-Để kiểm tra UI lúc chưa có đủ thuật toán, chọn Random cho phía máy. Có thể chơi Người vs Máy hoặc Máy vs Máy; bấm Tạm dừng, Tiếp tục, Trận mới. Nút Bắt đầu không bật nếu một thuật toán chưa sẵn sàng. Thiết lập mỗi loại thuật toán dùng chung cho hai phía trong cùng trận; muốn so sánh hai cấu hình của cùng một thuật toán sẽ triển khai ở runner thực nghiệm hoặc mở rộng UI sau.
+- Frontend: http://localhost:5173
+- Swagger: http://localhost:8000/docs
+- Agents: http://localhost:8000/api/agents
 
-## Cấu trúc và trách nhiệm
+Kiểm tra trạng thái:
 
-- `backend/app/core/`: GameState và luật dùng chung — leader.
-- `backend/app/agents/base.py`: giao diện thuật toán — cả hai team thống nhất, leader review.
-- `backend/app/agents/minimax/`: Team A.
-- `backend/app/agents/mcts/`: Team B.
-- `backend/app/agents/registry.py`, `backend/app/main.py`: leader tích hợp.
-- `backend/tests/`: mỗi team thêm file test riêng.
-- `frontend/`: leader; mã nguồn component UI, màn hình chơi, cấu hình, thống kê, HTTP client.
-- `experiments/`: runner và dữ liệu thực nghiệm sẽ triển khai sau khi chốt interface.
+```bash
+docker compose ps
+```
 
-Đọc `docs/AGENT_CONTRACT.md` trước khi bắt đầu lập trình.
+Xem log:
 
-## Git workflow
+```bash
+docker compose logs -f
+```
 
-Leader tạo repo riêng tư trên GitHub, khởi tạo main từ bộ mã nguồn này. Sau khi push, tạo branch develop và các branch `feature/minimax`, `feature/mcts`, `feature/frontend` từ develop. Mỗi team mở PR vào develop, không chỉnh module của nhau khi chưa thống nhất. Chỉ merge vào main sau khi tích hợp và kiểm thử. Không đưa binary hoặc kết quả thực nghiệm không có nguồn vào repo.
+Dừng hệ thống:
+
+```bash
+docker compose down
+```
+
+## 5. Kiểm thử
+
+Backend:
+
+```bash
+docker compose run --rm --no-deps backend python -m pytest -q
+```
+
+Frontend:
+
+```bash
+docker compose run --rm --no-deps frontend npm run test
+```
+
+Frontend build:
+
+```bash
+docker compose run --rm --no-deps frontend npm run build
+```
+
+Bộ kiểm thử bao gồm:
+
+- Game Engine.
+- MiniMax và Alpha-Beta.
+- MCTS và UCT.
+- REST API.
+- Experiment Runner.
+- Alpha-Beta Benchmark.
+- Thống kê và xuất CSV.
+- Shared Game Engine Fixtures.
+- Official Experiment Runner.
+- MCTS Extension Runner.
+
+## 6. Cấu trúc dự án
+
+```text
+caro-ai/
+├── backend/
+│   ├── app/
+│   │   ├── agents/
+│   │   │   ├── minimax/
+│   │   │   └── mcts/
+│   │   ├── core/
+│   │   └── experiments/
+│   ├── tests/
+│   ├── Dockerfile
+│   └── requirements.lock.txt
+├── frontend/
+│   ├── src/
+│   ├── Dockerfile
+│   └── package-lock.json
+├── shared/
+│   └── fixtures/
+├── experiments/
+├── docs/
+├── .github/workflows/
+└── compose.yaml
+```
+
+## 7. Thực nghiệm
+
+Đọc hướng dẫn tại `experiments/README.md`.
+
+Các thực nghiệm chính thức bao gồm:
+
+- So sánh ba thuật toán: 60 ván.
+- Khảo sát UCT: 80 ván.
+- Khảo sát iterations: 60 ván.
+- Alpha-Beta Benchmark trên cùng trạng thái bàn cờ.
+- So sánh MCTS baseline và cải tiến: 60 ván bổ sung.
+
+Mỗi cấu hình đối kháng chính thức có ít nhất
+10 cặp ván, đổi bên đi trước.
+
+Thời gian đo bằng perf_counter,
+tập trung vào lời gọi Agent.choose_move().
+
+## 8. Quy trình phát triển
+
+- main: phiên bản ổn định.
+- develop: nhánh tích hợp.
+- feature/minimax: module MiniMax.
+- feature/mcts: module MCTS.
+- feature/frontend: giao diện và thực nghiệm.
+
+Các thay đổi mới cần được kiểm thử
+trước khi hợp nhất vào nhánh ổn định.
+
+## 9. Các giới hạn hiện tại
+
+- Ứng dụng được thiết kế cho môi trường học tập
+  và thực nghiệm cục bộ.
+- Tác vụ thực nghiệm qua Web lưu trạng thái trong RAM.
+- Cần xuất kết quả trước khi Backend khởi động lại.
+- Docker thống nhất môi trường phần mềm nhưng
+  không loại bỏ khác biệt về phần cứng.
+- Heuristic MCTS thay đổi cả expansion và rollout;
+  kết quả so sánh không cô lập riêng tác động rollout.
+
+## 10. Tài liệu
+
+- `docs/AGENT_CONTRACT.md`: hợp đồng thuật toán.
+- `experiments/README.md`: hướng dẫn thực nghiệm.
+
+Các số liệu dùng trong báo cáo phải được lấy
+từ kết quả thực thi thực tế của bản tích hợp.

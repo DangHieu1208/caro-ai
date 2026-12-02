@@ -10,55 +10,87 @@ permissions:
 jobs:
   backend:
     name: Backend tests
-
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: backend
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
+      - name: Validate Compose
+        run: docker compose config --quiet
 
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Build backend image
+        run: docker compose build backend
 
       - name: Run backend tests
-        run: python -m pytest -q
+        run: |
+          docker compose run --rm --no-deps backend python -m pytest -q
+
+      - name: Clean up
+        if: always()
+        run: docker compose down --remove-orphans
 
   frontend:
     name: Frontend tests and build
-
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+      - name: Validate Compose
+        run: docker compose config --quiet
 
-      - name: Install locked dependencies
-        run: npm ci
+      - name: Build frontend image
+        run: docker compose build frontend
 
       - name: Run frontend tests
-        run: npm run test
+        run: |
+          docker compose run --rm --no-deps frontend npm run test
 
-      - name: Build frontend
-        run: npm run build
+      - name: Build frontend application
+        run: |
+          docker compose run --rm --no-deps frontend npm run build
+
+      - name: Clean up
+        if: always()
+        run: docker compose down --remove-orphans
+
+  integration:
+    name: Docker integration smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    needs:
+      - backend
+      - frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start application
+        run: docker compose up --build -d --wait
+
+      - name: Verify API through frontend proxy
+        run: |
+          curl --fail \
+            --retry 10 \
+            --retry-delay 2 \
+            http://127.0.0.1:5173/api/agents \
+            -o agents.json
+
+          python3 -c "import json; agents = json.load(open('agents.json')); assert {a['id']: a['ready'] for a in agents} == {'random': True, 'minimax': True, 'mcts': True}"
+
+      - name: Verify frontend
+        run: curl --fail http://127.0.0.1:5173/
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Clean up
+        if: always()
+        run: docker compose down --remove-orphans
