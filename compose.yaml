@@ -1,0 +1,69 @@
+
+name: caro-ai
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    image: caro-ai-backend:dev
+
+    working_dir: /workspace/backend
+
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /workspace/backend/app
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - ./backend/app:/workspace/backend/app
+      - ./backend/tests:/workspace/backend/tests
+      - ./shared:/workspace/shared:ro
+      - ./experiments:/workspace/experiments
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/agents', timeout=3).close()"
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+
+    image: caro-ai-frontend:dev
+
+    working_dir: /workspace/frontend
+
+    ports:
+      - "127.0.0.1:5173:5173"
+
+    volumes:
+      - ./frontend/src:/workspace/frontend/src
+      - ./shared:/workspace/shared:ro
+
+    environment:
+      API_PROXY_TARGET: "http://backend:8000"
+      VITE_USE_POLLING: "true"
+
+    depends_on:
+      backend:
+        condition: service_healthy
