@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { MCTSModeSelect } from '@/components/game/MCTSModeSelect'
 
 import {
     Tabs,
@@ -32,6 +33,8 @@ import {
     type Algorithm,
     type AgentStatus,
     type Config,
+    mctsIterations,
+    formatIterations,
 } from '@/lib/api'
 
 import {
@@ -282,13 +285,8 @@ function PlayerSettingsCard({
                             <NumberSelect
                                 label="Số iterations"
                                 value={config.iterations}
-                                values={[
-                                    100,
-                                    300,
-                                    500,
-                                    1000,
-                                    3000,
-                                ]}
+                                values={mctsIterations}
+                                format={formatIterations}
                                 disabled={disabled}
                                 onChange={(iterations) =>
                                     updateConfig({ iterations })
@@ -308,11 +306,13 @@ function PlayerSettingsCard({
                                 }
                             />
 
-                            <div className="rounded-md bg-muted p-2.5">
-                                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                    Rollout: Ngẫu nhiên
-                                </p>
-                            </div>
+                            <MCTSModeSelect
+                                value={config.rollout}
+                                disabled={disabled}
+                                onChange={(rollout) =>
+                                    updateConfig({ rollout })
+                                }
+                            />
                         </div>
                     )}
 

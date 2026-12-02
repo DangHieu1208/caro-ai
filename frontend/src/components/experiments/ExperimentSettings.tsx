@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { MCTSModeSelect } from '@/components/game/MCTSModeSelect'
 
 import type {
     Connection,
@@ -26,6 +27,8 @@ import type {
 
 import {
     names,
+    mctsIterations,
+    formatIterations,
     type Algorithm,
     type AgentStatus,
 } from '@/lib/api'
@@ -276,13 +279,8 @@ function CompetitorEditor({
                     <NumberField
                         label="Iterations"
                         value={value.config.iterations}
-                        values={[
-                            100,
-                            300,
-                            500,
-                            1000,
-                            3000,
-                        ]}
+                        values={mctsIterations}
+                        format={formatIterations}
                         disabled={disabled}
 
                         onChange={(iterations) =>
@@ -305,9 +303,13 @@ function CompetitorEditor({
                         }
                     />
 
-                    <p className="rounded-md bg-muted p-2.5 text-xs text-muted-foreground">
-                        Rollout: Ngẫu nhiên
-                    </p>
+                    <MCTSModeSelect
+                        value={value.config.rollout}
+                        disabled={disabled}
+                        onChange={(rollout) =>
+                            updateConfig({ rollout })
+                        }
+                    />
                 </div>
             )}
 

@@ -24,9 +24,7 @@ export type JobStatus =
 
 export type Side = 'A' | 'B'
 
-export type ExperimentConfig =
-    Omit<Config, 'rollout'> & {
-    rollout: 'random'
+export type ExperimentConfig = Config & {
     seed?: null
 }
 

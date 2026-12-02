@@ -6,7 +6,7 @@ import {
 
 import {
     getMove,
-    names,
+    formatAgentName,
     type AgentStatus,
     type Config,
 } from '@/lib/api'
@@ -55,7 +55,7 @@ function createDefaultConfig(): Config {
         pruning: true,
         iterations: 300,
         c: 1.4,
-        rollout: 'random',
+        rollout: 'combined',
     }
 }
 
@@ -72,7 +72,7 @@ function createDefaultSettings(): MatchSettingsValue {
             },
 
             2: {
-                algorithm: 'random',
+                algorithm: 'mcts',
                 config: createDefaultConfig(),
             },
         },
@@ -89,14 +89,10 @@ function createSnapshot(): MatchSnapshot {
 function algorithmName(
     settings: PlayerSettings,
 ): string {
-    if (
-        settings.algorithm === 'minimax' &&
-        !settings.config.pruning
-    ) {
-        return 'MiniMax thuần'
-    }
-
-    return names[settings.algorithm]
+    return formatAgentName(
+        settings.algorithm,
+        settings.config,
+    )
 }
 
 export function useGame({

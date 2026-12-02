@@ -1,4 +1,4 @@
-import { names } from '@/lib/api'
+import { formatAgentName } from '@/lib/api'
 
 import type {
     CaseResult,
@@ -11,14 +11,10 @@ import type {
 export function competitorName(
     competitor: Competitor,
 ): string {
-    if (
-        competitor.algorithm === 'minimax' &&
-        !competitor.config.pruning
-    ) {
-        return 'MiniMax thuần'
-    }
-
-    return names[competitor.algorithm]
+    return formatAgentName(
+        competitor.algorithm,
+        competitor.config,
+    )
 }
 
 export function competitorDescription(
