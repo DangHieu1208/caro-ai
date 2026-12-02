@@ -1,12 +1,9 @@
-"""Bit-parallel tactical playouts for the 9x9 game."""
+"""Equivalent bit-parallel tactical playouts with fused pattern scanning."""
 
 from random import Random
 
 from app.core.game import SIZE
-
-from app.agents.mcts.tactical import (
-    FULL, bits, masks, threats,
-)
+from app.agents.mcts.tactical import FULL, masks
 
 
 DIRECTIONS = (
@@ -19,55 +16,70 @@ DIRECTIONS = (
 LINES = tuple(
     (
         dr * SIZE + dc,
-
         sum(
             1 << (r * SIZE + c)
-
             for r in range(SIZE)
             for c in range(SIZE)
-
             if 0 <= r + 4 * dr < SIZE
             and 0 <= c + 4 * dc < SIZE
         ),
     )
-
     for dr, dc in DIRECTIONS
+)
+
+SHIFTS = tuple(
+    (s, 2*s, 3*s, 4*s, starts)
+    for s, starts in LINES
 )
 
 CENTER = 1 << (4 * SIZE + 4)
 
 
 def spread(starts: int, stride: int) -> int:
+    pair = starts | (starts << stride)
+
     return (
-        starts
-        | (starts << stride)
-        | (starts << (2 * stride))
-        | (starts << (3 * stride))
-        | (starts << (4 * stride))
+        pair
+        | (pair << (2*stride))
+        | (starts << (4*stride))
     )
 
 
-def move_masks(
-    own: int,
-    opp: int,
-) -> tuple[int, int, int]:
+def _scan(own: int, opp: int):
     """
-    Empty cells in unblocked windows containing
-    exactly 4, 3 or 2 own stones.
+    Return win/force/build masks
+    and exact-three window starts.
     """
 
     free = FULL ^ (own | opp)
 
     win = force = build = 0
 
-    for s, starts in LINES:
-        a = own
-        b = own >> s
-        c = own >> (2 * s)
-        d = own >> (3 * s)
-        e = own >> (4 * s)
+    triples = []
 
-        # Bit-parallel population count.
+    if own.bit_count() < 2:
+        return 0, 0, 0, triples
+
+    for s, s2, s3, s4, starts in SHIFTS:
+
+        valid = starts & ~(
+            opp
+            | (opp >> s)
+            | (opp >> s2)
+            | (opp >> s3)
+            | (opp >> s4)
+        )
+
+        if not valid:
+            continue
+
+        a, b, c, d, e = (
+            own,
+            own >> s,
+            own >> s2,
+            own >> s3,
+            own >> s4,
+        )
 
         u, v = a ^ b, c ^ d
 
@@ -92,44 +104,96 @@ def move_masks(
 
         low ^= e
 
-        # Only valid, unblocked windows.
+        four = valid & high & ~mid & ~low
 
-        valid = starts & ~(
-            opp
-            | (opp >> s)
-            | (opp >> (2 * s))
-            | (opp >> (3 * s))
-            | (opp >> (4 * s))
-        )
+        three = valid & ~high & mid & low
 
-        win |= spread(
-            valid & high & ~mid & ~low,
-            s,
-        )
+        two = valid & ~high & mid & ~low
 
-        force |= spread(
-            valid & ~high & mid & low,
-            s,
-        )
+        if four:
+            pair = four | (four << s)
 
-        build |= spread(
-            valid & ~high & mid & ~low,
-            s,
-        )
+            win |= (
+                pair
+                | (pair << s2)
+                | (four << s4)
+            )
+
+        if three:
+            pair = three | (three << s)
+
+            force |= (
+                pair
+                | (pair << s2)
+                | (three << s4)
+            )
+
+            triples.append((s, three))
+
+        if two:
+            pair = two | (two << s)
+
+            build |= (
+                pair
+                | (pair << s2)
+                | (two << s4)
+            )
 
     return (
         win & free,
         force & free,
         build & free,
+        triples,
     )
 
 
-def fork_targets(
+def move_masks(
     own: int,
     opp: int,
-) -> dict[int, int]:
+) -> tuple[int, int, int]:
 
-    _, pairs = threats(own, opp)
+    win, force, build, _ = _scan(
+        own,
+        opp,
+    )
+
+    return win, force, build
+
+
+def _forks(triples, free):
+    """
+    Construct fork targets directly from windows
+    containing exactly three stones.
+    """
+
+    pairs = {}
+
+    for stride, starts in triples:
+
+        line = (
+            1
+            | (1 << stride)
+            | (1 << (2*stride))
+            | (1 << (3*stride))
+            | (1 << (4*stride))
+        )
+
+        while starts:
+            start = starts & -starts
+
+            starts ^= start
+
+            missing = (
+                line << (start.bit_length() - 1)
+            ) & free
+
+            a = missing & -missing
+
+            b = missing ^ a
+
+            pairs[a] = pairs.get(a, 0) | b
+
+            pairs[b] = pairs.get(b, 0) | a
 
     return {
         move: targets
@@ -140,69 +204,73 @@ def fork_targets(
     }
 
 
-def rollout_candidates(
+def fork_targets(
     own: int,
     opp: int,
-    own_masks=None,
-) -> int:
+) -> dict[int, int]:
 
-    free = FULL ^ (own | opp)
-
-    wins, forcing, building = (
-        move_masks(own, opp)
-
-        if own_masks is None
-
-        else own_masks
+    return _forks(
+        _scan(own, opp)[3],
+        FULL ^ (own | opp),
     )
 
-    # 1. Immediate win.
+
+def _candidates(
+    own,
+    opp,
+    own_scan,
+    enemy_scan,
+):
+    free = FULL ^ (own | opp)
+
+    wins, forcing, building, triples = own_scan
+
+    # Immediate win.
 
     if wins:
         return wins
 
-    enemy_wins, enemy_forcing, enemy_building = (
-        move_masks(opp, own)
-    )
+    (
+        enemy_wins,
+        enemy_forcing,
+        enemy_building,
+        enemy_triples,
+    ) = enemy_scan
 
-    # 2. Forced defense.
+    # Forced defense.
 
     if enemy_wins:
         return enemy_wins
 
-    # 3. Create a winning fork.
+    # Create a winning fork.
 
     forks = (
-        fork_targets(own, opp)
-
+        _forks(triples, free)
         if forcing
-
         else {}
     )
 
     if forks:
         return sum(forks)
 
-    # 4. Defend enemy forks.
+    # Defend opponent forks.
 
     enemy_forks = (
-        fork_targets(opp, own)
-
+        _forks(enemy_triples, free)
         if enemy_forcing
-
         else {}
     )
 
     if enemy_forks:
         safe = free
+
         partial = 0
 
         for move, targets in enemy_forks.items():
+
             defense = move | (
                 targets
-
                 if targets.bit_count() == 2
-
                 else 0
             )
 
@@ -216,22 +284,19 @@ def rollout_candidates(
                 or safe
             )
 
-        # No single direct defense covers every fork.
-        # Prefer forcing counterplay when available.
-
         return forcing or partial
 
-    # 5. Create a forcing threat.
+    # Create a forcing threat.
 
     if forcing:
         return forcing
 
-    # 6. Prevent enemy forcing threats.
+    # Prevent opponent forcing threats.
 
     if enemy_forcing:
         return enemy_forcing
 
-    # 7. Build promising patterns.
+    # Build promising patterns.
 
     if building or enemy_building:
         return (
@@ -240,9 +305,29 @@ def rollout_candidates(
             or enemy_building
         )
 
-    # 8. Opening or fallback.
-
     return free & CENTER or free
+
+
+def rollout_candidates(
+    own: int,
+    opp: int,
+    own_masks=None,
+) -> int:
+
+    scan = _scan(own, opp)
+
+    if own_masks is not None:
+        scan = (*own_masks, scan[3])
+
+    if scan[0]:
+        return scan[0]
+
+    return _candidates(
+        own,
+        opp,
+        scan,
+        _scan(opp, own),
+    )
 
 
 def choose_bit(
@@ -285,24 +370,18 @@ def fast_rollout(
 
     while (own | opp) != FULL:
 
-        own_masks = move_masks(
-            own,
-            opp,
-        )
+        scan = _scan(own, opp)
 
-        if own_masks[0]:
-            # A legal winning placement
-            # immediately ends the game.
-
+        if scan[0]:
             return player
 
         move = choose_bit(
-            rollout_candidates(
+            _candidates(
                 own,
                 opp,
-                own_masks,
+                scan,
+                _scan(opp, own),
             ),
-
             rng,
         )
 
